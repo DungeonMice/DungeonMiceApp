@@ -20,8 +20,8 @@ public final class AnalysisReports {
             try {
                 metadata = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
                 String workbook = metadata.get("workbook").getAsString();
-                if (!workbook.matches("[^/\\\\:]+\\.xlsx") || !Files.isRegularFile(directory.resolve(workbook), LinkOption.NOFOLLOW_LINKS)
-                        || !metadata.has("sheets") || metadata.getAsJsonArray("sheets").size() == 0) throw new IOException("Reporte Excel incompleto");
+                if (!workbook.matches("[^/\\\\:]+\\.(xlsx|csv)") || !Files.isRegularFile(directory.resolve(workbook), LinkOption.NOFOLLOW_LINKS)
+                        || !metadata.has("sheets") || metadata.getAsJsonArray("sheets").size() == 0) throw new IOException("Reporte incompleto");
             } catch (RuntimeException ex) { throw new IOException("Reporte danado", ex); }
         }
         public Path workbook() { return directory.resolve(metadata.get("workbook").getAsString()); }
@@ -37,7 +37,7 @@ public final class AnalysisReports {
                 ZipEntry entry;
                 while ((entry = zip.getNextEntry()) != null) {
                     String name = entry.getName();
-                    if (++count > 32 || entry.isDirectory() || !name.matches("[^/\\\\:]+\\.(xlsx|png|json)") || name.equals("..") || !names.add(name))
+                    if (++count > 32 || entry.isDirectory() || !name.matches("[^/\\\\:]+\\.(xlsx|csv|png|json)") || name.equals("..") || !names.add(name))
                         throw new IOException("Archivo de reporte invalido");
                     try (OutputStream out = Files.newOutputStream(staging.resolve(name), StandardOpenOption.CREATE_NEW)) {
                         byte[] buffer = new byte[16384]; int length;
@@ -74,5 +74,51 @@ public final class AnalysisReports {
         }
         reports.sort(Comparator.comparingLong((Report report) -> report.directory.toFile().lastModified()).reversed());
         return reports;
+    }
+
+    public static void importReport(Video video, byte[] packet) throws IOException {
+        String id = UUID.randomUUID().toString();
+        Path root = EventFrameArchive.location(video.getOwnerId(), video.getId(), id);
+        Files.createDirectories(root);
+        try {
+            store(root.resolve("reports"), packet);
+            JsonObject marker = new JsonObject(); marker.addProperty("owner", video.getOwnerId()); marker.addProperty("video", video.getId());
+            marker.addProperty("run", id); marker.addProperty("state", "completed"); marker.addProperty("type", "report-import"); marker.add("events", new JsonArray());
+            Files.writeString(root.resolve("markers.json"), marker.toString(), StandardOpenOption.CREATE_NEW);
+        } catch (IOException | RuntimeException ex) {
+            try (java.util.stream.Stream<Path> files = Files.walk(root)) {
+                for (Path file : (Iterable<Path>) files.sorted(Comparator.reverseOrder())::iterator) Files.delete(file);
+            }
+            throw ex;
+        }
+    }
+
+    public static Report refresh(Report original, byte[] packet) throws IOException {
+        Path staging = Files.createTempDirectory(original.directory.getParent(), ".report-refresh-");
+        try {
+            store(staging.resolve("parsed"), packet);
+            Report parsed = new Report(staging.resolve("parsed"));
+            try (InputStream old = Files.newInputStream(original.workbook()); InputStream fresh = Files.newInputStream(parsed.workbook())) {
+                byte[] left, right;
+                do {
+                    left = old.readNBytes(16384); right = fresh.readNBytes(16384);
+                    if (!Arrays.equals(left, right)) throw new IOException("El archivo cambio durante la lectura; vuelve a cargarlo");
+                } while (left.length > 0);
+            }
+            JsonObject metadata = original.metadata.deepCopy(); metadata.add("sheets", parsed.metadata.get("sheets")); metadata.addProperty("previewVersion", 2);
+            java.nio.file.attribute.FileTime modified = Files.getLastModifiedTime(original.directory);
+            Path temporary = Files.createTempFile(original.directory, ".preview-", ".json");
+            try {
+                Files.writeString(temporary, metadata.toString());
+                try { Files.move(temporary, original.directory.resolve("report.json"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+                catch (AtomicMoveNotSupportedException ex) { Files.move(temporary, original.directory.resolve("report.json"), StandardCopyOption.REPLACE_EXISTING); }
+            } finally { Files.deleteIfExists(temporary); }
+            Files.setLastModifiedTime(original.directory, modified);
+            return new Report(original.directory);
+        } finally {
+            try (java.util.stream.Stream<Path> files = Files.walk(staging)) {
+                for (Path file : (Iterable<Path>) files.sorted(Comparator.reverseOrder())::iterator) Files.delete(file);
+            }
+        }
     }
 }

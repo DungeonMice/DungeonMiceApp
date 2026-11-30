@@ -427,6 +427,29 @@ or failed runs do not publish complete reports. Old analyses must be rerun becau
 their native Excel and trajectory state were not retained by previous versions.
 Optional legacy MP4 API exports still return the MP4 only.
 
+### CSV/XLSX File Preview (1.0.9)
+
+Datos now opens the selected video, or the first video with saved reports when
+none is selected. The native XLSX values remain visible in all worksheet tabs,
+with spreadsheet column labels and wrapped/tooltipped cells. Native CSV output
+is also supported. The original analysis engine remains unchanged.
+
+`Cargar CSV / Excel` selects an existing report and calls authenticated
+`POST /api/v1/report-preview` with its local path. The adapter accepts only CSV
+or XLSX up to 32 MB, bounds XLSX uncompressed size and preview cell count, and
+returns the unmodified source bytes plus parsed sheet data. CSV supports quoted
+fields/newlines, comma/semicolon/tab/pipe separators, UTF-8 BOM and Windows-1252.
+Java stores imports under the current video's owned event/report area. Preview,
+native-format save and PDF export continue working after Python stops; imports
+require the automatically started Python service. Source report files and videos
+are not modified. Old unretained reports can be imported instead of reanalysis.
+Old stored previews are refreshed once from their actual workbook when Python is
+available, preserving the original report bytes and analysis date. Native SUM
+total formulas without cached Excel results are interpreted with OpenPyXL's
+tokenizer/range parser for display. Other uncached formulas remain visible as
+formula text rather than silently becoming empty cells; cached results are used
+when present. No arbitrary formula code is executed.
+
 `NativeReportChecks` runs real native analysis, verifies report gating/persistence,
 owner isolation, PDF contents/rendering and unchanged source videos. `ReportUiChecks`
 checks the saved native workbook in compact/desktop UI without a Python connection.

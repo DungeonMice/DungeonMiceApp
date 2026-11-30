@@ -30,6 +30,20 @@ public final class NativeReportChecks {
                 check(count == info.get("total").getAsInt(), "All original frames analyzed before reports");
                 byte[] reports = client.reports(); check(Arrays.equals(reports, client.reports()), "Repeated report retrieval does not reanalyze video");
                 archive.saveReports(reports); archive.finish("completed");
+                AnalysisReports.Report original = AnalysisReports.find(video).get(0);
+                Video imported = new Video("import-video", "Imported Excel", source.toString(), "project", video.getOwnerId(), new Date());
+                AnalysisReports.importReport(imported, client.previewReport(original.workbook()));
+                AnalysisReports.Report copy = AnalysisReports.find(imported).get(0);
+                check(original.metadata.get("sheets").equals(copy.metadata.get("sheets")) && Arrays.equals(Files.readAllBytes(original.workbook()), Files.readAllBytes(copy.workbook())), "Existing native Excel import preserves all actual cells and original file bytes");
+                JsonElement expected = original.metadata.get("sheets").deepCopy();
+                original.metadata.remove("previewVersion");
+                for (JsonElement sheet : original.metadata.getAsJsonArray("sheets")) for (JsonElement row : sheet.getAsJsonObject().getAsJsonArray("rows")) {
+                    JsonArray values = row.getAsJsonArray();
+                    if (values.size() > 6 && "TOTAL".equals(values.get(0).getAsString())) { values.set(5, new JsonPrimitive("")); values.set(6, new JsonPrimitive("")); }
+                }
+                Files.writeString(original.directory.resolve("report.json"), original.metadata.toString());
+                AnalysisReports.Report upgraded = AnalysisReports.refresh(original, client.previewReport(original.workbook()));
+                check(upgraded.metadata.get("sheets").equals(expected) && upgraded.metadata.get("previewVersion").getAsInt() == 2, "Old stored previews upgrade from the actual Excel, including native SUM totals");
             }
         } finally { bridge.close(); }
         List<AnalysisReports.Report> stored = AnalysisReports.find(video); check(stored.size() == 1, "Completed native Excel persists after Python shutdown");

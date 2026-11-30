@@ -9,6 +9,8 @@ import javafx.scene.shape.Rectangle;
 public final class LoadingAnimation extends StackPane {
     private static final Image ANIMATION = new Image(LoadingAnimation.class.getResource("/images/dungeon-mouse-loading.gif").toExternalForm());
 
+    public double aspectRatio() { return ANIMATION.getWidth() / ANIMATION.getHeight(); }
+
     public LoadingAnimation(double width) {
         if (ANIMATION.isError()) throw new IllegalStateException("No se pudo cargar la animacion", ANIMATION.getException());
         double height = width * ANIMATION.getHeight() / ANIMATION.getWidth();

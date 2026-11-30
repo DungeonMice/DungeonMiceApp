@@ -36,5 +36,10 @@ try {
     $fx = (Get-ChildItem "$env:USERPROFILE\.m2\repository\org\openjfx" -Recurse -Filter '*17.0.10-win.jar').FullName -join ';'
     & $JavaPath --module-path $fx --add-modules javafx.controls,javafx.fxml,javafx.media -cp 'target/classes;target/test-classes;target/runtime-libs/*' com.phys.dungeonmiceapp.ReportUiChecks $output
     if ($LASTEXITCODE -ne 0) { throw 'Report preview checks failed' }
+    $csvOutput = Join-Path $output 'csv'
+    & $JavaPath -cp 'target/classes;target/test-classes;target/runtime-libs/*' com.phys.dungeonmiceapp.CsvReportChecks $csvOutput
+    if ($LASTEXITCODE -ne 0) { throw 'CSV import/export checks failed' }
+    & $JavaPath --module-path $fx --add-modules javafx.controls,javafx.fxml,javafx.media -cp 'target/classes;target/test-classes;target/runtime-libs/*' com.phys.dungeonmiceapp.ReportUiChecks $csvOutput --csv
+    if ($LASTEXITCODE -ne 0) { throw 'CSV preview checks failed' }
     Write-Output "Report fixtures and visual checks: $output"
 } finally { Pop-Location }

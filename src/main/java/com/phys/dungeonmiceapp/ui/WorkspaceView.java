@@ -1024,7 +1024,11 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     private Node data() {
-        return new ReportPane(stage, selectedProject == null ? Collections.emptyList() : VideoRepository.findByGroup(selectedProject.getId()), files);
+        return new ReportPane(stage, selectedProject == null ? Collections.emptyList() : VideoRepository.findByGroup(selectedProject.getId()), files,
+                selectedVideo == null ? null : selectedVideo.getId(), () -> {
+                    if (!pythonAvailable.get()) throw new IllegalStateException("Espera a que Python este listo para cargar el reporte");
+                    return new com.phys.dungeonmiceapp.api.PythonFrameClient(java.net.URI.create(pythonAddress), frameToken);
+                });
     }
 
     private void choosePhoto() {

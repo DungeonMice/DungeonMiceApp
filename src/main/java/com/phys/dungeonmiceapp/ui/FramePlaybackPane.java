@@ -24,7 +24,7 @@ public final class FramePlaybackPane extends VBox implements AutoCloseable {
     private final Label status = new Label("Conectando analisis por frames...");
     private final Label clock = new Label();
     private final Slider timeline = new Slider();
-    private final LoadingAnimation loading = new LoadingAnimation(112);
+    private final LoadingAnimation loading = new LoadingAnimation(72);
     private final HBox controls = new HBox(6);
     private final StackPane viewport = new StackPane(image, loading, status);
     private final TabPane viewTabs = new TabPane();

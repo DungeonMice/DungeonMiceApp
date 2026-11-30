@@ -19,14 +19,18 @@ public final class ReportUiChecks extends Application {
     @Override public void start(Stage stage) {
         this.stage = stage; System.setProperty("dungeonmice.events.directory", Paths.get(getParameters().getRaw().get(0), "events").toString());
         Video video = new Video("report-video", "Escopolamina 1.avi", "unused", "project", "report-owner", new Date());
-        view = new ReportPane(stage, Collections.singletonList(video), worker); view.getStyleClass().add("workspace"); Scene scene = new Scene(view, 1200, 740);
+        boolean csv = getParameters().getRaw().contains("--csv");
+        Video csvVideo = new Video("csv-video", "CSV de Python", "unused", "project", "report-owner", new Date());
+        view = new ReportPane(stage, csv ? Arrays.asList(video, csvVideo) : Collections.singletonList(video), worker, csv ? csvVideo.getId() : null, null); view.getStyleClass().add("workspace"); Scene scene = new Scene(view, 1200, 740);
         scene.getStylesheets().add(App.class.getResource("/styles/workspace.css").toExternalForm()); stage.setScene(scene); stage.show();
         Timeline wait = new Timeline(); wait.getKeyFrames().add(new KeyFrame(Duration.millis(200), event -> {
             try {
                 TableView<?> table = (TableView<?>) view.lookup("#report-preview");
                 if (table.getItems().isEmpty()) { if (++pass > 60) throw new AssertionError("Persisted reports never displayed"); return; }
                 wait.stop(); check(!view.lookup("#report-excel").isDisabled() && !view.lookup("#report-pdf").isDisabled(), "Excel and PDF available without Python connection");
-                check(table.getItems().toString().contains("MorrisPool") || table.getItems().toString().contains("CrossMaze"), "Preview displays native workbook results, not only file paths");
+                check(csv ? table.getItems().toString().contains("1,75") : table.getItems().toString().contains("MorrisPool") || table.getItems().toString().contains("CrossMaze"), "Preview displays actual file values, not only file paths");
+                check("A".equals(table.getColumns().get(0).getText()), "Report grid uses spreadsheet column labels");
+                if (csv) check("Guardar CSV".equals(((Button) view.lookup("#report-excel")).getText()), "CSV selection retains its native export format");
                 snapshot("reports-desktop.png"); stage.setWidth(900); stage.setHeight(650);
                 PauseTransition compact = new PauseTransition(Duration.millis(250)); compact.setOnFinished(done -> {
                     try {

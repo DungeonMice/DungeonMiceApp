@@ -75,6 +75,47 @@ class FrameSessionChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finalizar"):
             self.session().reports()
 
+    def test_csv_fields_quotes_unicode_and_windows_delimiters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            file = Path(temporary) / "results.csv"
+            file.write_bytes('\ufeffRegi\u00f3n;Entradas;Tiempo\r\n"Regi\u00f3n A";3;"1,75"\r\n"Regi\u00f3n; B";2;"linea1\nlinea2"\r\n'.encode("utf-8"))
+            rows = frames.read_report(file)[0]["rows"]
+            self.assertEqual(rows[0], ["Regi\u00f3n", "Entradas", "Tiempo"])
+            self.assertEqual(rows[1], ["Regi\u00f3n A", "3", "1,75"])
+            self.assertEqual(rows[2], ["Regi\u00f3n; B", "2", "linea1\nlinea2"])
+            file.write_bytes('Regi\u00f3n,Entradas\nSur,4\n'.encode("cp1252"))
+            self.assertEqual(frames.read_report(file)[0]["rows"][0][0], "Regi\u00f3n")
+
+    def test_excel_preview_keeps_all_sheets_values_and_empty_cells(self):
+        from openpyxl import Workbook
+        with tempfile.TemporaryDirectory() as temporary:
+            file = Path(temporary) / "results.xlsx"
+            book = Workbook(); book.active.title = "Resumen"; book.active.append(["Entradas", 7, None, "Final"])
+            book.create_sheet("Eventos").append([1, 2.5, "Sur"]); book.save(file)
+            sheets = frames.read_report(file)
+            self.assertEqual([sheet["name"] for sheet in sheets], ["Resumen", "Eventos"])
+            self.assertEqual(sheets[0]["rows"][0], ["Entradas", "7", "", "Final"])
+            self.assertEqual(sheets[1]["rows"][0], ["1", "2.5", "Sur"])
+
+    def test_uncached_native_totals_are_visible_without_modifying_excel(self):
+        from openpyxl import Workbook
+        with tempfile.TemporaryDirectory() as temporary:
+            file = Path(temporary) / "totals.xlsx"
+            book = Workbook(); sheet = book.active
+            sheet.append(["Tiempo", 1.5]); sheet.append(["Tiempo", 2.25]); sheet.append(["TOTAL", "=SUM(B1:B2)"])
+            sheet.append(["Otra formula", "=AVERAGE(B1:B2)"]); book.save(file)
+            before = file.read_bytes(); rows = frames.read_report(file)[0]["rows"]
+            self.assertEqual(rows[2][1], "3.75")
+            self.assertEqual(rows[3][1], "=AVERAGE(B1:B2)")
+            self.assertEqual(file.read_bytes(), before)
+
+    def test_report_import_requires_token_before_reading_path(self):
+        handler = Mock(path="/api/v1/report-preview", headers={}, command="POST")
+        with patch.dict(os.environ, DUNGEONMICE_SHUTDOWN_TOKEN="secret"):
+            frames.handle(handler, Mock(), Mock(), Mock(), Mock())
+        self.assertEqual(handler.reply.call_args.args[0], 403)
+        handler.rfile.read.assert_not_called()
+
     def test_native_workbook_is_preserved_without_writes_next_to_source(self):
         from openpyxl import Workbook
         with tempfile.TemporaryDirectory() as temporary:

@@ -1,5 +1,6 @@
 """Demand-driven frame adapter. No changes or video outputs in the Python project."""
 import collections
+import csv
 import hmac
 import copy
 import io
@@ -20,6 +21,107 @@ LOCK = threading.RLock()
 SESSION = None
 MAX_BYTES = 32 * 1024 * 1024
 IDLE_SECONDS = 300
+
+
+def formula_value(formula, grid, cached):
+    if cached is not None:
+        return cached
+    # OpenPyXL does not calculate formulas. Native reports use SUM ranges for
+    # totals; parse those with its tokenizer instead of silently hiding totals.
+    from openpyxl.formula.tokenizer import Tokenizer, TokenizerError
+    from openpyxl.utils.cell import range_boundaries
+    try:
+        tokens = Tokenizer(formula).items
+        if len(tokens) != 3 or tokens[0].value.upper() != "SUM(" or tokens[1].subtype != "RANGE" or tokens[2].value != ")" or "!" in tokens[1].value:
+            return formula
+        left, top, right, bottom = range_boundaries(tokens[1].value)
+        if None in (left, top, right, bottom) or left > right or top > bottom or (right - left + 1) * (bottom - top + 1) > 200000:
+            return formula
+        numbers = []
+        for row in grid[max(0, top - 1):bottom]:
+            for value in row[max(0, left - 1):right]:
+                if isinstance(value, str) and value.startswith(("=", "#")):
+                    return formula
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    numbers.append(value)
+                elif value is not None and not isinstance(value, (str, bool)):
+                    return formula
+        return format(math.fsum(numbers), ".15g")
+    except (ValueError, TypeError, OverflowError, TokenizerError):
+        return formula
+
+
+def read_report(file):
+    """Read actual native output, preserving all sheets and CSV fields."""
+    cells = 0
+    def bounded_rows(source, stringify=True):
+        nonlocal cells
+        result = []
+        for row in source:
+            cells += max(1, len(row))
+            if cells > 200000:
+                raise ValueError("Reporte demasiado grande para la vista previa")
+            result.append([str(cell) if cell is not None else "" for cell in row] if stringify else list(row))
+        return result
+    if file.suffix.lower() == ".csv":
+        raw = file.read_bytes()
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252")
+        try:
+            dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
+        except csv.Error:
+            dialect = csv.excel
+        rows = bounded_rows(csv.reader(io.StringIO(text, newline=""), dialect))
+        sheets = [dict(name=file.stem, rows=rows)]
+    else:
+        from openpyxl import load_workbook
+        with zipfile.ZipFile(file) as archive:
+            entries = archive.infolist()
+            if len(entries) > 2048 or sum(entry.file_size for entry in entries) > 64 * 1024 * 1024:
+                raise ValueError("Excel demasiado grande para la vista previa")
+        workbook = load_workbook(file, data_only=False, read_only=True)
+        cached = None
+        try:
+            cached = load_workbook(file, data_only=True, read_only=True)
+            sheets = []
+            for sheet in workbook:
+                source = bounded_rows(sheet.iter_rows(), stringify=False)
+                grid = [[cell.value for cell in row] for row in source]
+                rows = []
+                cached_rows = cached[sheet.title].iter_rows(values_only=True)
+                for row in source:
+                    stored = next(cached_rows, ())
+                    rendered = []
+                    for index, cell in enumerate(row):
+                        value = formula_value(cell.value, grid, stored[index] if index < len(stored) else None) if cell.data_type == "f" else cell.value
+                        rendered.append("" if value is None else str(value))
+                    rows.append(rendered)
+                sheets.append(dict(name=sheet.title, rows=rows))
+        finally:
+            workbook.close()
+            if cached is not None:
+                cached.close()
+    if not sheets or not any(any(value.strip() for value in row) for sheet in sheets for row in sheet["rows"]):
+        raise ValueError("Reporte vacio o demasiado grande")
+    return sheets
+
+
+def report_packet(folder, file, metadata):
+    metadata.update(previewVersion=2, workbook=file.name, sheets=read_report(file))
+    encoded = json.dumps(metadata, ensure_ascii=False).encode("utf-8")
+    if len(encoded) > 8 * 1024 * 1024:
+        raise ValueError("Reporte demasiado grande para la vista previa")
+    packet = io.BytesIO()
+    with zipfile.ZipFile(packet, "w", zipfile.ZIP_DEFLATED) as archive:
+        for item in sorted(folder.iterdir()):
+            if item.suffix.lower() in {".xlsx", ".csv", ".png"}:
+                archive.write(item, item.name)
+        archive.writestr("report.json", encoded)
+    if packet.tell() > 64 * 1024 * 1024:
+        raise ValueError("Reporte demasiado grande")
+    return packet.getvalue()
 
 
 class Session:
@@ -122,7 +224,6 @@ class Session:
             raise ValueError("Los reportes estan disponibles al finalizar el analisis completo")
         if self.report_packet is not None:
             return self.report_packet
-        from openpyxl import load_workbook
         self.report_workspace = tempfile.TemporaryDirectory(prefix="dungeonmice-reports-")
         folder = Path(self.report_workspace.name)
         labyrinth = self.analyzer._labyrinth
@@ -136,26 +237,12 @@ class Session:
             all_first_frames={name: self.first_frame},
             all_start_times={name: labyrinth.start_time},
             all_recording_durations={name: max(0, self.count / self.analyzer.fps - labyrinth.start_time)})
-        files = sorted(folder.glob("*.xlsx"))
+        files = sorted(folder.glob("*.xlsx")) or sorted(folder.glob("*.csv"))
         if len(files) != 1:
-            raise ValueError("Python no genero el reporte Excel esperado")
-        workbook = load_workbook(files[0], data_only=True, read_only=True)
-        try:
-            sheets = []
-            for sheet in workbook:
-                rows = [[str(cell) if cell is not None else "" for cell in row] for row in sheet.iter_rows(values_only=True)]
-                sheets.append(dict(name=sheet.title, rows=rows))
-        finally:
-            workbook.close()
+            raise ValueError("Python no genero un reporte Excel o CSV unico")
         metadata = dict(version=1, sourceName=self.source.name, frames=self.count,
-                        fps=self.analyzer.fps, experiment=self.kind, workbook=files[0].name, sheets=sheets)
-        (folder / "report.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
-        packet = io.BytesIO()
-        with zipfile.ZipFile(packet, "w", zipfile.ZIP_DEFLATED) as archive:
-            for file in sorted(folder.iterdir()):
-                if file.suffix in {".xlsx", ".png", ".json"}:
-                    archive.write(file, file.name)
-        self.report_packet = packet.getvalue()
+                        fps=self.analyzer.fps, experiment=self.kind)
+        self.report_packet = report_packet(folder, files[0], metadata)
         return self.report_packet
 
     def close(self):
@@ -188,7 +275,7 @@ def expire(slot, stopping):
 
 def handle(handler, options, normalize, slot, stopping):
     global SESSION
-    if not handler.path.startswith("/api/v1/frame-sessions"):
+    if not handler.path.startswith("/api/v1/frame-sessions") and handler.path != "/api/v1/report-preview":
         return False
     token = os.environ.get("DUNGEONMICE_SHUTDOWN_TOKEN", "")
     if not token or not hmac.compare_digest(token, handler.headers.get("X-DungeonMice-Token", "")):
@@ -200,6 +287,22 @@ def handle(handler, options, normalize, slot, stopping):
         with LOCK:
             if stopping.is_set():
                 handler.reply(503, {"error": "Service stopping"})
+            elif handler.path == "/api/v1/report-preview" and handler.command == "POST":
+                request = json.loads(handler.rfile.read(handler.length(65536)))
+                source = Path(request["path"]).resolve(strict=True)
+                if source.suffix.lower() not in {".csv", ".xlsx"} or not source.is_file() or source.stat().st_size > 32 * 1024 * 1024:
+                    raise ValueError("Selecciona un CSV o Excel de hasta 32 MB")
+                with tempfile.TemporaryDirectory(prefix="dungeonmice-report-import-") as temporary:
+                    folder = Path(temporary)
+                    import shutil
+                    file = folder / ("reporte" + source.suffix.lower())
+                    shutil.copyfile(source, file)
+                    packet = report_packet(folder, file, dict(version=1, sourceName=source.name, imported=True))
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/zip")
+                handler.send_header("Content-Length", str(len(packet)))
+                handler.send_header("Connection", "close")
+                handler.end_headers(); handler.wfile.write(packet); handler.close_connection = True
             elif handler.command == "POST" and handler.path == "/api/v1/frame-sessions":
                 handler.connection.settimeout(30)
                 raw = handler.rfile.read(handler.length(65536))

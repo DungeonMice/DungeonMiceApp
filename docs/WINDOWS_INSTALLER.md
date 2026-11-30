@@ -60,15 +60,19 @@ processing, all three views, bounded cache, lifecycle, missing-payload failure,
 unchanged original video and no writes to the installation tree. Use
 `-Experiment CrossMaze -VideoDirectory 'C:\path\to\CrossMaze'` for the other engine.
 
-The default build version on `flag` is 1.0.8; use `-Version` for a subsequent release.
+The default build version on `flag` is 1.0.9; use `-Version` for a subsequent release.
 Enter submits login from either credential field. Completed frame analyses retain
 their native Excel/PNG reports, visible under Datos with Excel and PDF exports.
 The PDF uses the same native workbook results, without analyzing the video again.
-The refreshed 1.0.8 builds replace circular loading indicators with the supplied
-mouse animation in video preparation, frame requests and report operations.
-The shared 320x148 GIF is about 59 KB and does not use a media player; numeric
+The 1.0.9 builds use the supplied `mice_load.mp4` animation for video preparation,
+frame requests and report operations, with square aspect-aware sizing.
+The shared 192x192 GIF is about 90 KB and does not use a media player; numeric
 analysis progress bars remain unchanged. Rebuild both platform packages when
-updating this asset, and replace the attached installers in the existing release.
+updating this asset, and publish the matching installers with their release.
+Datos selects the current video (or the first video with reports), previews all
+native workbook sheets, and supports importing an existing CSV/XLSX through the
+authenticated local Python adapter. Imported files are retained byte for byte;
+CSV quoting, delimiters, BOM/UTF-8 and Windows-1252 text are supported.
 This version fixes title-bar picking before login and uses system FFmpeg's libx264
 encoder for optional MP4 export, instead of requiring an OpenCV H.264 encoder.
 This release includes persistent event frame markers for review after analysis;

@@ -88,6 +88,16 @@ public final class PythonFrameClient implements AutoCloseable {
             return packet;
         }
     }
+    public byte[] previewReport(Path file) throws IOException, InterruptedException {
+        JsonObject body = new JsonObject(); body.addProperty("path", file.toRealPath().toString());
+        HttpRequest call = request("api/v1/report-preview").timeout(Duration.ofMinutes(2)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        try (InputStream input = send(call, 200)) {
+            byte[] packet = input.readNBytes(64 * 1024 * 1024 + 1);
+            if (packet.length == 0 || packet.length > 64 * 1024 * 1024) throw new IOException("Reporte vacio o demasiado grande");
+            return packet;
+        }
+    }
     public void closeChecked() throws IOException, InterruptedException {
         closed = true;
         HttpResponse<InputStream> reply = http.send(request("api/v1/frame-sessions/" + id).DELETE().build(), HttpResponse.BodyHandlers.ofInputStream());
