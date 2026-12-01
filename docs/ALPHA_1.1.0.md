@@ -1,6 +1,6 @@
 # Dungeon Mice 1.1.0-alpha.1
 
-Development branch: `codex/v1.1.0-alpha`, based on `flag` 1.0.9. This is not a
+Development branch: `realeses`, based on `flag` 1.0.9. This is not a
 production release. Numeric installer versions use `1.1.0`; publish any alpha
 artifacts under `v1.1.0-alpha.1` with the GitHub Pre-release flag. The Java title
 bar explicitly identifies the alpha. Stable `flag` is not modified.

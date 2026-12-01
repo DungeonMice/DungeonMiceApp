@@ -224,7 +224,7 @@ def build(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="1.1.0")
+    parser.add_argument("--version", default="1.1.0-alpha.1")
     parser.add_argument("--python-project", type=Path, default=ROOT.parent / "DungeonMice")
     parser.add_argument("--output", type=Path, default=ROOT / "dist/linux")
     cache_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".cache")))
@@ -233,8 +233,8 @@ def main():
     parser.add_argument("--java-home", type=Path, default=default_java if default_java and default_java.is_dir() else None)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
-    if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
-        parser.error("Version must be major.minor.patch")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", args.version):
+        parser.error("Version must be major.minor.patch, optionally followed by -alpha.N, -beta.N or -rc.N")
     build(args)
 
 

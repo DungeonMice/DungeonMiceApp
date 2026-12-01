@@ -1,10 +1,13 @@
 # Dungeon Mice for Linux x86_64
 
-This portable archive contains the `flag` application, a Linux Java 17 runtime,
+This portable archive contains the `realeses` alpha application, a Linux Java 17 runtime,
 Linux JavaFX libraries and an isolated Python 3.14.8 runtime with OpenCV-contrib,
 NumPy and OpenPyXL. No system Java, Python or Maven is needed to run it.
 The original Python engine is bundled without edits. Personal databases and
 videos are not included. Keep the complete extracted directory together.
+
+Current prerelease: `1.1.0-alpha.1`. See `ALPHA_1.1.0.md` for the manual event
+workflow and the limitations of OpenField preparation.
 
 Target: a graphical Linux x86_64 desktop with glibc 2.28 or newer. Ubuntu 22.04
 and 24.04 are reference targets. This is not an ARM/Raspberry Pi, Alpine/musl,
@@ -13,10 +16,10 @@ required; the cross-platform builder cannot execute Linux programs on Windows.
 
 ## Single-File Installer
 
-Copy `DungeonMice-1.0.9-linux-x86_64.run` to the Linux computer and run:
+Copy `DungeonMice-1.1.0-alpha.1-linux-x86_64.run` to the Linux computer and run:
 
 ```sh
-sh DungeonMice-1.0.9-linux-x86_64.run
+sh DungeonMice-1.1.0-alpha.1-linux-x86_64.run
 ```
 
 Run it as your normal user, without sudo. It verifies and extracts its own
@@ -31,7 +34,7 @@ available for portable use or manual extraction; you do not need both downloads.
 Extract on Linux so permissions and symbolic links are preserved:
 
 ```sh
-tar -xzf DungeonMice-1.0.9-linux-x86_64.tar.gz
+tar -xzf DungeonMice-1.1.0-alpha.1-linux-x86_64.tar.gz
 cd DungeonMice
 ./instalar.sh
 ```
@@ -119,9 +122,9 @@ their Unix executable permissions and relative links preserved. No Linux native
 code is executed during a Windows build. Output and checksum:
 
 ```
-dist/linux/DungeonMice-1.0.9-linux-x86_64.tar.gz
-dist/linux/DungeonMice-1.0.9-linux-x86_64.tar.gz.sha256
-dist/linux/DungeonMice-1.0.9-linux-x86_64.run
+dist/linux/DungeonMice-1.1.0-alpha.1-linux-x86_64.tar.gz
+dist/linux/DungeonMice-1.1.0-alpha.1-linux-x86_64.tar.gz.sha256
+dist/linux/DungeonMice-1.1.0-alpha.1-linux-x86_64.run
 ```
 
 Use `--version 1.0.10` for another version or `--force` to explicitly replace an

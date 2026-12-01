@@ -1,5 +1,8 @@
 ; Database and profile files are created by Java in the current user's LocalAppData.
 ; Build scripts/build-windows.ps1 first; this installer requires its Python backend.
+#ifndef ReleaseVersion
+  #define ReleaseVersion "1.1.0-alpha.1"
+#endif
 #define AppFolder SourcePath + "..\dist\DungeonMice"
 #define AppIcon SourcePath + "..\src\main\resources\images\dungeon-mouse.ico"
 #define AppLogo SourcePath + "..\src\main\resources\images\dungeon-mouse-yellow.png"
@@ -15,7 +18,8 @@
 [Setup]
 AppId=DungeonMice
 AppName=Dungeon Mice
-AppVersion={#GetFileVersion(AppFolder + "\DungeonMice.exe")}
+AppVersion={#ReleaseVersion}
+VersionInfoVersion={#GetFileVersion(AppFolder + "\DungeonMice.exe")}
 DefaultDirName={autopf}\DungeonMice
 DefaultGroupName=Dungeon Mice
 OutputDir=..\dist\installer

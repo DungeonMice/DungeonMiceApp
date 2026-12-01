@@ -1,5 +1,10 @@
 # Windows Data and Installer
 
+The `realeses` branch builds `1.1.0-alpha.1`. jpackage uses numeric version
+`1.1.0`; the application title and Inno Setup identify the alpha. Compile the ISS
+after rebuilding the app-image. The alpha adds manual events and OpenField
+preparation; see `ALPHA_1.1.0.md`. Publish it as a prerelease.
+
 ## Build the Windows EXE
 
 From the project directory, run:
@@ -47,7 +52,8 @@ Compile `scripts/DungeonMice.iss` in Inno Setup after building the app-image:
 
 The VLC installer must exist at `dist/vlc-3.0.23-win64.exe` (or inside the app-image
 for compatibility). The script refuses an incomplete Python payload, derives its
-version from the EXE, installs VC++ only when needed and preserves user data on
+numeric file version from the EXE and the display version from `ReleaseVersion`,
+installs VC++ only when needed and preserves user data on
 updates/uninstallation. Output: `dist/installer/DungeonMiceSetup.exe`.
 End users do not need their own Python or the source repositories. VLC is still
 installed separately by the setup. Optional MP4 export still requires FFmpeg;
@@ -60,7 +66,8 @@ processing, all three views, bounded cache, lifecycle, missing-payload failure,
 unchanged original video and no writes to the installation tree. Use
 `-Experiment CrossMaze -VideoDirectory 'C:\path\to\CrossMaze'` for the other engine.
 
-The default build version on `flag` is 1.0.9; use `-Version` for a subsequent release.
+The default numeric build version on `realeses` is 1.1.0; Inno Setup labels it
+`1.1.0-alpha.1`. Use `-Version` and update `ReleaseVersion` for a subsequent release.
 Enter submits login from either credential field. Completed frame analyses retain
 their native Excel/PNG reports, visible under Datos with Excel and PDF exports.
 The PDF uses the same native workbook results, without analyzing the video again.
