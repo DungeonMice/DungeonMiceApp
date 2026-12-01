@@ -119,7 +119,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             case "login": suffix = ""; break;
             default: suffix = username();
         }
-        windowTitle.setText("Dungeon Mice" + (suffix.isEmpty() ? "" : " - " + suffix)); stage.setTitle(windowTitle.getText());
+        windowTitle.setText("Dungeon Mice 1.1.0-alpha.1" + (suffix.isEmpty() ? "" : " - " + suffix)); stage.setTitle(windowTitle.getText());
         VBox header = new VBox(titleBar());
         if (Arrays.asList("projects", "video", "processed", "data", "user").contains(next)) header.getChildren().add(navigation(next));
         setTop(header);
@@ -405,7 +405,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
 
     private void saveProject(boolean edit) {
         if (projectName.getText().trim().isEmpty()) { error(new IllegalArgumentException("El nombre del proyecto es obligatorio.")); return; }
-        if (category.getValue() == null) { error(new IllegalArgumentException("Selecciona Piscina de Morris o CrossMaze.")); return; }
+        if (category.getValue() == null) { error(new IllegalArgumentException("Selecciona Piscina de Morris, CrossMaze o Campo abierto.")); return; }
         if (edit && !category.getValue().code().equals(selectedProject.getCategory())) {
             boolean incompatible = VideoRepository.findByGroup(selectedProject.getId()).stream()
                     .anyMatch(video -> VideoRepository.findRegions(video.getId()).stream().anyMatch(region -> !category.getValue().supports(region)));
@@ -520,10 +520,16 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
             @Override public String toString(Video value) { return value == null ? "Seleccionar video" : value.getTitle(); }
             @Override public Video fromString(String text) { return null; }
         });
-        TabPane inspector = new TabPane(); inspector.setId("video-inspector"); inspector.getStyleClass().add("inspector-tabs"); inspector.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE); inspector.setMinHeight(0);
+        TabPane inspector = new TabPane(); inspector.setId("video-inspector"); inspector.getStyleClass().addAll("inspector-tabs", "video-inspector-tabs"); inspector.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE); inspector.setMinHeight(0);
         ScrollPane regionScroll = new ScrollPane(regions); regionScroll.setFitToWidth(true); regionScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); regionScroll.getStyleClass().add("plain-scroll");
         Tab regionTab = new Tab("Regiones", regionScroll); Tab logTab = new Tab("Registros", new ActivityLog(history)); inspector.getTabs().addAll(regionTab, logTab);
         logTab.setId("video-log-tab"); logTab.disableProperty().bind(processingBusy);
+        ManualEventPane manual = new ManualEventPane(stage, selectedProject.getId(), () -> manualPosition(player), event -> {
+            if (processingBusy.get()) return;
+            if (player.videoReadyProperty().get()) player.reviewAt(event.get("start").getAsDouble());
+        }, true);
+        ScrollPane manualScroll = new ScrollPane(manual); manualScroll.setFitToWidth(true); manualScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER); manualScroll.getStyleClass().add("plain-scroll");
+        Tab manualTab = new Tab("Manuales", manualScroll); manualTab.setId("video-manual-tab"); inspector.getTabs().add(manualTab);
         logTab.disabledProperty().addListener((obs, old, active) -> { if (active) inspector.getSelectionModel().select(regionTab); });
         choices.valueProperty().addListener((obs, old, item) -> {
             closeLogReview();
@@ -682,6 +688,9 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     private VBox pythonPanel(ComboBox<Video> choices, PlaybackPane player, RegionEditor regions) {
         final String paneProject = selectedProject.getId();
         VBox panel = sidePanel("Procesamiento"); panel.setId("processing-panel"); panel.setMinHeight(VBox.USE_PREF_SIZE);
+        if (ExperimentType.fromCategory(selectedProject.getCategory()) == ExperimentType.OPEN_FIELD) {
+            Label pending = new Label("Campo abierto: analisis automatico pendiente de soporte en Python. Eventos manuales disponibles."); pending.setId("open-field-status"); pending.setWrapText(true); pending.setMaxWidth(Double.MAX_VALUE); panel.getChildren().add(pending); return panel;
+        }
         Label connection = new Label(); connection.textProperty().bind(javafx.beans.binding.Bindings.when(pythonStatus.isEmpty()).then("Listo para procesar").otherwise(pythonStatus)); connection.setWrapText(true); connection.getStyleClass().add("muted");
         Tooltip detail = new Tooltip(); detail.textProperty().bind(pythonDetail); connection.setTooltip(detail);
         connection.setMaxWidth(Double.MAX_VALUE); connection.setId("python-connection-status");
@@ -1024,11 +1033,35 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
     }
 
     private Node data() {
-        return new ReportPane(stage, selectedProject == null ? Collections.emptyList() : VideoRepository.findByGroup(selectedProject.getId()), files,
+        List<Video> videos = selectedProject == null ? Collections.emptyList() : VideoRepository.findByGroup(selectedProject.getId());
+        ReportPane automatic = new ReportPane(stage, videos, files,
                 selectedVideo == null ? null : selectedVideo.getId(), () -> {
                     if (!pythonAvailable.get()) throw new IllegalStateException("Espera a que Python este listo para cargar el reporte");
                     return new com.phys.dungeonmiceapp.api.PythonFrameClient(java.net.URI.create(pythonAddress), frameToken);
                 });
+        if (selectedProject == null) return automatic;
+        ComboBox<Video> choice = new ComboBox<>(); choice.setId("manual-data-video"); choice.getItems().setAll(videos); choice.setMaxWidth(Double.MAX_VALUE);
+        choice.setConverter(new javafx.util.StringConverter<Video>() { public String toString(Video video) { return video == null ? "" : video.getTitle(); } public Video fromString(String text) { return null; } });
+        choice.setValue(videos.stream().filter(video -> selectedVideo != null && video.getId().equals(selectedVideo.getId())).findFirst().orElse(videos.isEmpty() ? null : videos.get(0)));
+        ManualEventPane manual = new ManualEventPane(stage, selectedProject.getId(), () -> new ManualEventPane.Position(choice.getValue(), Double.NaN, 0, "playback"), event -> {
+            if (choice.getValue() == null) return;
+            selectedVideo = choice.getValue(); double seconds = event.get("start").getAsDouble(); show("video");
+            Node viewport = lookup("#playback-viewport");
+            if (viewport != null && viewport.getParent() instanceof PlaybackPane) {
+                PlaybackPane player = (PlaybackPane) viewport.getParent();
+                prepareVideo(player, MediaFiles.resolve(selectedVideo.getFilePath()), false, file -> { player.open(file); player.reviewAt(seconds); }, error -> player.showError(error.getMessage()));
+            }
+        }, false);
+        VBox body = new VBox(10, choice, manual); body.setPadding(new Insets(16)); VBox.setVgrow(manual, Priority.ALWAYS);
+        TabPane tabs = new TabPane(new Tab("Reportes Python", automatic), new Tab("Eventos manuales", body)); tabs.setId("data-tabs"); tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE); return tabs;
+    }
+
+    private ManualEventPane.Position manualPosition(PlaybackPane player) {
+        Video video = frameBatch != null ? frameBatch.annotationVideo() : selectedVideo;
+        com.phys.dungeonmiceapp.api.PythonFrameClient.Frame frame = frameBatch != null ? frameBatch.annotationFrame() : framePlayer != null ? framePlayer.annotationFrame() : null;
+        if (frame != null && frame.metadata.has("sourceTime")) return new ManualEventPane.Position(video, frame.metadata.get("sourceTime").getAsDouble(), frame.metadata.get("index").getAsInt(), "source-frame");
+        if (processingBusy.get() || !player.videoReadyProperty().get() || player.getPlayer() == null) return new ManualEventPane.Position(video, Double.NaN, 0, "playback");
+        return new ManualEventPane.Position(video, player.getPlayer().getCurrentTime().toSeconds(), 0, "playback");
     }
 
     private void choosePhoto() {

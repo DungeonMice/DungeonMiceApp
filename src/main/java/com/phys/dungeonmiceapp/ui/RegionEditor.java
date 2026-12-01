@@ -57,7 +57,7 @@ public final class RegionEditor extends VBox {
         Label countSaved = new Label(); countSaved.textProperty().bind(javafx.beans.binding.Bindings.size(regions).asString("%d guardadas")); countSaved.getStyleClass().add("muted");
         Region spacer = new Region(); HBox.setHgrow(spacer, Priority.ALWAYS); HBox header = new HBox(8, title, spacer, countSaved); header.setAlignment(Pos.CENTER_LEFT);
         shape.setId("region-shape"); shape.getItems().setAll("Poligono (CrossMaze)", "Cuadrante (Morris)"); shape.getSelectionModel().select(0); shape.setMaxWidth(Double.MAX_VALUE);
-        if (experiment != null) { shape.getItems().setAll(experiment == ExperimentType.MORRIS_POOL ? "Cuadrante (Morris)" : "Poligono (CrossMaze)"); shape.getSelectionModel().selectFirst(); }
+        if (experiment != null) { shape.getItems().setAll(experiment == ExperimentType.MORRIS_POOL ? "Cuadrante (Morris)" : experiment == ExperimentType.OPEN_FIELD ? "Poligono (Campo abierto)" : "Poligono (CrossMaze)"); shape.getSelectionModel().selectFirst(); }
         shape.disableProperty().bind(editing.or(locked));
         list.setId("region-list"); list.setMinHeight(90); list.setPrefHeight(130); list.setPlaceholder(new Label("Sin regiones"));
         list.setCellFactory(view -> new ListCell<VideoRegion>() {
@@ -256,7 +256,8 @@ public final class RegionEditor extends VBox {
     public void setOnApplyAll(Runnable action) {
         Button apply = button("Aplicar a todos", "region-apply-all", action);
         apply.setMaxWidth(Double.MAX_VALUE);
-        apply.disableProperty().bind(editing.or(locked).or(player.videoReadyProperty().not()).or(javafx.beans.binding.Bindings.isEmpty(regions)));
+        if (experiment == ExperimentType.OPEN_FIELD) { apply.setDisable(true); apply.setTooltip(new Tooltip("Campo abierto: plantilla automatica pendiente del motor Python")); }
+        else apply.disableProperty().bind(editing.or(locked).or(player.videoReadyProperty().not()).or(javafx.beans.binding.Bindings.isEmpty(regions)));
         apply.visibleProperty().bind(editing.not()); apply.managedProperty().bind(editing.not());
         getChildren().add(4, apply);
     }

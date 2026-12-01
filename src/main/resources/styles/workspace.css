@@ -81,6 +81,7 @@
 .inspector-tabs .tab { -fx-pref-width: 135; -fx-pref-height: 38; -fx-background-radius: 0; -fx-padding: 8 10; -fx-background-color: #eeeeee; }
 .inspector-tabs .tab:selected { -fx-background-color: #f6f6f6; -fx-border-color: transparent transparent #202020 transparent; -fx-border-width: 0 0 2 0; }
 .inspector-tabs .tab-label { -fx-text-fill: #202020; -fx-font-size: 13px; }
+.video-inspector-tabs .tab { -fx-pref-width: 88; -fx-padding: 8 6; }
 .plain-scroll, .plain-scroll > .viewport { -fx-background-color: #f6f6f6; -fx-background: #f6f6f6; -fx-padding: 0; }
 .activity-list { -fx-background-color: transparent; -fx-border-color: #d6d6d6; }
 .connection-settings > .title { -fx-background-color: transparent; -fx-padding: 4 0; -fx-font-size: 12px; }

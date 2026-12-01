@@ -20,6 +20,7 @@ class FrameSessionChecks(unittest.TestCase):
         session.completed = False
         session.cache = collections.OrderedDict()
         session.analyzer = Mock()
+        session.analyzer.fps = 30
         session.analyzer._cache = []
         session.analyzer.release = Mock()
         state = SimpleNamespace(inside=False, entries=0, total_time=0)
@@ -74,6 +75,18 @@ class FrameSessionChecks(unittest.TestCase):
     def test_reports_require_completion(self):
         with self.assertRaisesRegex(ValueError, "finalizar"):
             self.session().reports()
+
+    def test_annotation_time_keeps_fractional_source_fps_without_changing_analysis_time(self):
+        analyzer = Mock(); analyzer._cap.get.return_value = 0
+        clock = Mock(CAP_PROP_POS_MSEC=0)
+        self.assertAlmostEqual(frames.source_timestamp(analyzer, 301, 29.97, 0, clock), 300 / 29.97)
+        analyzer._cap.get.return_value = 12345
+        self.assertEqual(frames.source_timestamp(analyzer, 301, 29.97, 10, clock), 12.345)
+        analyzer._cap.get.return_value = -1
+        self.assertGreaterEqual(frames.source_timestamp(analyzer, 301, 29.97, 12, clock), 12)
+        session = self.session(); packet = session.next(); length = struct.unpack(">I", packet[:4])[0]
+        import json
+        metadata = json.loads(packet[4:4 + length]); self.assertEqual(metadata["time"], 1 / 30); self.assertEqual(metadata["sourceTime"], 0)
 
     def test_csv_fields_quotes_unicode_and_windows_delimiters(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -78,6 +78,8 @@ public final class FrameBatchPane extends BorderPane implements AutoCloseable {
         }));
     }
     public void setZoom(double zoom) { if (current != null) current.setZoom(zoom); }
+    public Video annotationVideo() { return !closed && index < videos.size() ? videos.get(index) : null; }
+    public PythonFrameClient.Frame annotationFrame() { return current == null ? null : current.annotationFrame(); }
     public boolean reviewFrame(String videoId, int frame) { return current != null && index < videos.size() && videos.get(index).getId().equals(videoId) && current.reviewFrame(frame); }
     public void pause() { if (current != null) current.pause(); }
     public CompletableFuture<Void> closeAsync() {

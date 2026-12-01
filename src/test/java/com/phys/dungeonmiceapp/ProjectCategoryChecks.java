@@ -41,7 +41,7 @@ public final class ProjectCategoryChecks extends Application {
             workspace = new WorkspaceView(stage); Scene scene = new Scene(workspace, 1440, 900); scene.getStylesheets().add(App.class.getResource("/styles/workspace.css").toExternalForm()); stage.setScene(scene); stage.show();
             ((TextField) workspace.lookup("#login-username")).setText("admin"); ((PasswordField) workspace.lookup("#login-password")).setText("admin123"); click("Iniciar sesi\u00f3n");
             click("Crear proyecto");
-            check(category().getItems().size() == 2 && !category().isEditable(), "Project category is a closed dropdown with two experiment types");
+            check(category().getItems().size() == 3 && !category().isEditable() && category().getItems().contains(ExperimentType.OPEN_FIELD), "Project category includes Open Field alpha alongside existing experiments");
             check(category().getItems().get(1).toString().equals("Piscina de Morris"), "Morris has a readable Spanish label");
             ((TextField) workspace.lookup("#project-name")).setText("Pool");
             answerDialog(ButtonType.OK, "Selecciona Piscina"); click("Crear proyecto");

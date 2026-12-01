@@ -94,7 +94,7 @@ public final class ProcessedVideoChecks extends Application {
     }
     private void checkVideoPanel() {
         check(!((Button) workspace.lookup("#python-result")).isDisabled(), "View result restored from database on original video page");
-        TabPane tabs = (TabPane) workspace.lookup("#video-inspector"); check(tabs.getTabs().size() == 2, "Regions and logs have separate inspector tabs"); tabs.getSelectionModel().select(1); css();
+        TabPane tabs = (TabPane) workspace.lookup("#video-inspector"); check(tabs.getTabs().stream().map(Tab::getText).collect(java.util.stream.Collectors.toList()).equals(Arrays.asList("Regiones", "Registros", "Manuales")), "Regions, automatic logs and manual observations have separate inspector tabs"); tabs.getSelectionModel().select(1); css();
         @SuppressWarnings("unchecked") ListView<ActivityLog.Entry> logs = (ListView<ActivityLog.Entry>) workspace.lookup("#activity-log");
         check(logs != null && !logs.getItems().isEmpty(), "Structured playback logs visible");
         int count = logs.getItems().size(); fire("nav-data"); fire("nav-video"); awaitReady(() -> {

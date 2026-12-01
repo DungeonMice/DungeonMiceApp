@@ -116,6 +116,7 @@ public final class FramePlaybackPane extends VBox implements AutoCloseable {
         pause(); if (!ready || pending || closed || index < firstCached || index > processed) return false;
         seek(index); return true;
     }
+    public PythonFrameClient.Frame annotationFrame() { return closed ? null : currentFrame; }
     private void updateMessage(String state) {
         message.set(state + (total > 0 ? " - " + processed + "/" + total + " frames (" + (int) Math.round(Math.max(0, progress.get()) * 100) + "%)" : ""));
     }

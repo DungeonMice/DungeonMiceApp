@@ -43,8 +43,12 @@ public final class PythonFrameClient implements AutoCloseable {
         return HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(30)).header("X-DungeonMice-Token", token);
     }
     public JsonObject open(Path source, JsonArray regions) throws IOException, InterruptedException {
+        return open(source, regions, null);
+    }
+    public JsonObject open(Path source, JsonArray regions, String experimentType) throws IOException, InterruptedException {
         if (closed) throw new IOException("Sesion cerrada");
         JsonObject body = new JsonObject(); body.addProperty("sessionId", id); body.addProperty("sourcePath", source.toRealPath().toString()); body.add("regions", regions.deepCopy());
+        if (experimentType != null) body.addProperty("experimentType", experimentType);
         HttpRequest call = request("api/v1/frame-sessions").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
         try (InputStream input = send(call, 201)) {

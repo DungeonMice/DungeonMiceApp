@@ -23,6 +23,16 @@ MAX_BYTES = 32 * 1024 * 1024
 IDLE_SECONDS = 300
 
 
+def source_timestamp(analyzer, index, fps, previous, cv2):
+    try:
+        value = float(analyzer._cap.get(cv2.CAP_PROP_POS_MSEC)) / 1000
+        if math.isfinite(value) and value >= 0 and (index == 1 or value > 0) and value >= previous:
+            return value
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return max(previous, (index - 1) / fps)
+
+
 def formula_value(formula, grid, cached):
     if cached is not None:
         return cached
@@ -143,12 +153,18 @@ class Session:
         if not source.is_file() or source.suffix.lower() not in {".mp4", ".mov", ".avi", ".mkv", ".m4v"}:
             raise ValueError("Video original no disponible")
         regions = normalize(request["regions"])
+        if request.get("experimentType") == "OpenField":
+            raise ValueError("Campo abierto no esta disponible en el motor Python; no se analizara como CrossMaze")
         if not regions:
             raise ValueError("Guarda las regiones antes de analizar")
         capture = cv2.VideoCapture(str(source))
         try:
             self.width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
             self.height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            self.source_fps = float(capture.get(cv2.CAP_PROP_FPS))
+            if not math.isfinite(self.source_fps) or self.source_fps <= 0:
+                raise ValueError("FPS originales invalidos")
+            self.last_source_time = -1.0
             if not capture.isOpened() or self.width <= 0 or self.height <= 0:
                 raise ValueError("No se pudo abrir el video original")
             validate_frame_regions(regions, self.width, self.height)
@@ -158,6 +174,8 @@ class Session:
         finally:
             capture.release()
         config = select_config(options, regions)
+        if request.get("experimentType") is not None and request["experimentType"] != config["labyrinth_type"]:
+            raise ValueError("La categoria explicita no coincide con el experimento de las regiones")
         self.kind = config["labyrinth_type"]
         config.update(video_path=str(source), regions=regions)
         with tempfile.TemporaryDirectory(prefix="dungeonmice-frame-config-") as temp:
@@ -180,7 +198,7 @@ class Session:
 
     def info(self):
         return dict(sessionId=self.id, width=self.width, height=self.height,
-                    fps=self.analyzer.fps, total=self.analyzer.total_frames,
+                    fps=self.analyzer.fps, sourceFps=self.source_fps, total=self.analyzer.total_frames,
                     processed=self.count, firstCached=next(iter(self.cache), 0), cachedBytes=self.bytes,
                     experiment=self.kind, views=["video", "detection", "trajectory"],
                     engine=type(self.analyzer).__module__ + "." + type(self.analyzer).__name__)
@@ -206,7 +224,11 @@ class Session:
         states = {name: dict(inside=bool(state.inside), entries=int(state.entries),
                             totalTime=float(state.total_time)) for name, state in data.region_states.items()}
         position = None if data.position is None else [int(value) for value in data.position]
-        header = json.dumps(dict(index=data.index, time=float(data.time), position=position,
+        # Keep Python's analysis time unchanged. Human annotations use the original
+        # frame PTS (or non-rounded source FPS when the decoder has no timestamps).
+        source_time = source_timestamp(self.analyzer, data.index, getattr(self, "source_fps", self.analyzer.fps), getattr(self, "last_source_time", -1.0), self.cv2)
+        self.last_source_time = source_time
+        header = json.dumps(dict(index=data.index, time=float(data.time), sourceTime=source_time, position=position,
                                 regions=states, recordingActive=bool(data.recording_active), images=descriptors)).encode("utf-8")
         packet = struct.pack(">I", len(header)) + header + payload
         if len(packet) > MAX_BYTES:
