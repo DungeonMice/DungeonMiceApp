@@ -552,7 +552,7 @@ public final class WorkspaceView extends BorderPane implements AutoCloseable {
         HBox tools = new HBox(10, choices, load, remove, iconButton("zoom", "Acercar", () -> { if (frameBatch != null) frameBatch.setZoom(2); else if (framePlayer != null) framePlayer.setZoom(2); else player.setZoom(2); }), iconButton("reset", "Restablecer zoom", () -> { if (frameBatch != null) frameBatch.setZoom(1); else if (framePlayer != null) framePlayer.setZoom(1); else player.resetZoom(); }));
         tools.getStyleClass().add("mode-toolbar"); tools.setAlignment(Pos.CENTER_LEFT);
         VBox sidebar = new VBox(12, identity(), inspector, pythonPanel(choices, player, regions)); sidebar.setId("video-sidebar"); sidebar.setMinWidth(310); sidebar.setPrefWidth(310); sidebar.setMaxWidth(310); sidebar.setMinHeight(0); sidebar.setPadding(new Insets(12, 16, 16, 0)); VBox.setVgrow(inspector, Priority.ALWAYS);
-        BorderPane page = new BorderPane(); page.setTop(tools); player.setPadding(new Insets(12, 16, 16, 16)); page.setCenter(player); page.setRight(sidebar); return page;
+        BorderPane page = new BorderPane(); page.setTop(tools); player.setPadding(new Insets(12, 16, 16, 16)); page.setCenter(player); page.setRight(sidebar); manual.bindShortcutsTo(page); return page;
     }
 
     private javafx.collections.ObservableList<ActivityLog.Entry> historyFor(Video video) {

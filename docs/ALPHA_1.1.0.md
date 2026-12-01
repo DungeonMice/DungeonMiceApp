@@ -7,6 +7,23 @@ bar explicitly identifies the alpha. Stable `flag` is not modified.
 
 ## Manual Events
 
+The default new assignment is Entrada / salida de zona. Choose an existing video
+region name or enter a manual zone name, then assign an unmodified letter A-Z or
+digit 0-9. One press records entry; release and press again to record exit. Each
+visit retains both source times, available frame indices and its duration. The
+button shows Dentro/Fuera and offers the next action. Several zones may be open
+independently. The initial state is outside; no prior entry is invented.
+
+Keys are project-specific, unique and persistent. They work on the Video page,
+including with Regiones selected, and follow the active video in a frame batch.
+Holding a key does not repeat marks. Text editing, open popups/dialogs, modified
+key combinations, missing clocks and other pages do not record visits. Navigation
+detaches the filters. Existing generic point/interval annotations are preserved.
+Changing a zone requires closing its visits first; reassigning its key does not.
+Manual CSV adds zone/key columns and uses zone_visit for these visits. Named
+zones are human observation labels; selecting a saved region does not change its
+geometry or enable automatic Python tracking.
+
 In Video, the Manuales inspector tab has project-specific custom buttons. Use
 the plus control to create a named point or interval button with a color. The
 button context menu edits/removes definitions. Renaming/removing definitions

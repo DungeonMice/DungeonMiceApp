@@ -16,6 +16,8 @@ try {
     & $JavaPath -cp $classpath com.phys.dungeonmiceapp.AlphaFrameChecks $fixture
     if ($LASTEXITCODE -ne 0) { throw 'Native source-clock checks failed' }
     $fx = (Get-ChildItem "$env:USERPROFILE\.m2\repository\org\openjfx" -Recurse -Filter '*17.0.10-win.jar').FullName -join ';'
+    & $JavaPath --module-path $fx --add-modules javafx.controls,javafx.fxml,javafx.media -cp $classpath com.phys.dungeonmiceapp.ManualZoneShortcutChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Zone keyboard controls failed' }
     & $JavaPath --module-path $fx --add-modules javafx.controls,javafx.fxml,javafx.media -cp $classpath com.phys.dungeonmiceapp.ManualEventUiChecks $fixture
     if ($LASTEXITCODE -ne 0) { throw 'Original video manual controls failed' }
     & $JavaPath --module-path $fx --add-modules javafx.controls,javafx.fxml,javafx.media -cp $classpath com.phys.dungeonmiceapp.ManualFrameUiChecks $fixture

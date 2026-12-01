@@ -21,18 +21,33 @@ public final class ManualEventRepository {
     public static JsonArray types(String project) { return array(owned("videoGroups", project), "manualButtons"); }
     public static JsonArray events(String video) { return array(owned("videos", video), "manualEvents"); }
     public static String saveType(String project, String id, String name, boolean interval, String color) {
+        return saveType(project, id, name, interval, color, null, null);
+    }
+    public static String saveZoneType(String project, String id, String zone, String key, String color) {
+        if (zone == null || key == null) throw new IllegalArgumentException("Indica la zona y su tecla");
+        zone = zone.trim(); key = key.trim().toUpperCase(Locale.ROOT);
+        if (zone.isEmpty() || zone.length() > 60 || !key.matches("[A-Z0-9]")) throw new IllegalArgumentException("Indica una zona y una tecla de A a Z o de 0 a 9");
+        return saveType(project, id, zone, true, color, zone, key);
+    }
+    private static String saveType(String project, String id, String name, boolean interval, String color, String zone, String key) {
         JsonObject document = owned("videoGroups", project); JsonArray types = types(project); name = name.trim();
         if (name.isEmpty() || name.length() > 60 || !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Nombre o color invalido");
         JsonObject edited = null;
         for (JsonElement item : types) {
             JsonObject type = item.getAsJsonObject();
             if (type.get("id").getAsString().equals(id)) edited = type;
-            else if (type.get("name").getAsString().equalsIgnoreCase(name)) throw new IllegalArgumentException("Ese boton ya existe");
+            else {
+                if (type.get("name").getAsString().equalsIgnoreCase(name)) throw new IllegalArgumentException("Ese boton ya existe");
+                if (key != null && type.has("key") && key.equals(type.get("key").getAsString())) throw new IllegalArgumentException("Esa tecla ya esta asignada a otra zona del proyecto");
+            }
         }
         if (id != null && edited == null) throw new IllegalArgumentException("Boton no disponible");
         if (edited != null && edited.get("interval").getAsBoolean() != interval && hasOpen(project, id)) throw new IllegalArgumentException("Cierra los intervalos antes de cambiar el tipo");
+        if (edited != null && !Objects.equals(edited.has("zone") ? edited.get("zone").getAsString() : null, zone) && hasOpen(project, id)) throw new IllegalArgumentException("Marca la salida antes de cambiar la zona");
         if (edited == null) { if (types.size() >= 32) throw new IllegalArgumentException("Maximo 32 botones por proyecto"); edited = new JsonObject(); id = UUID.randomUUID().toString(); edited.addProperty("id", id); types.add(edited); }
-        edited.addProperty("name", name); edited.addProperty("interval", interval); edited.addProperty("color", color); save(document, "manualButtons", types); return id;
+        edited.addProperty("name", name); edited.addProperty("interval", interval); edited.addProperty("color", color);
+        if (zone == null) { edited.remove("zone"); edited.remove("key"); } else { edited.addProperty("zone", zone); edited.addProperty("key", key); }
+        save(document, "manualButtons", types); return id;
     }
     private static boolean hasOpen(String project, String type) {
         for (JsonElement value : DatabaseManager.findAll("videos")) {
@@ -69,6 +84,7 @@ public final class ManualEventRepository {
         event.addProperty("id", id); event.addProperty("typeId", typeId); event.addProperty("name", type.get("name").getAsString());
         event.addProperty("interval", type.get("interval").getAsBoolean()); event.addProperty("start", seconds); event.addProperty("startFrame", frame);
         event.addProperty("basis", basis); event.addProperty("source", "manual"); event.addProperty("createdAt", System.currentTimeMillis());
+        if (type.has("zone")) { event.addProperty("zone", type.get("zone").getAsString()); event.addProperty("key", type.get("key").getAsString()); }
         if (!type.get("interval").getAsBoolean()) { event.addProperty("end", seconds); event.addProperty("endFrame", frame); event.addProperty("endBasis", basis); }
         events.add(event); save(video, "manualEvents", events); return id;
     }

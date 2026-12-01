@@ -33,7 +33,7 @@ public final class ManualEventUiChecks extends Application {
         ((TabPane) view.lookup("#video-inspector")).getSelectionModel().select(2);
         Platform.runLater(() -> safe(() -> {
             for (Window window : new ArrayList<>(Window.getWindows())) if (window.isShowing() && window.getScene().getRoot() instanceof DialogPane) {
-                DialogPane pane = (DialogPane) window.getScene().getRoot(); ((TextField) pane.lookup("#manual-type-name")).setText("Acicalamiento"); ((Button) pane.lookupButton(ButtonType.OK)).fire(); return;
+                DialogPane pane = (DialogPane) window.getScene().getRoot(); ((ComboBox<?>) pane.lookup("#manual-type-kind")).getSelectionModel().select(0); ((TextField) pane.lookup("#manual-type-name")).setText("Acicalamiento"); ((Button) pane.lookupButton(ButtonType.OK)).fire(); return;
             }
             throw new AssertionError("Manual button dialog missing");
         })); fire("manual-add-type");

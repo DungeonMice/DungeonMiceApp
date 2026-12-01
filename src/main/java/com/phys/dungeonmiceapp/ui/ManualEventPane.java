@@ -9,6 +9,9 @@ import java.util.function.*;
 import javafx.animation.*;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.input.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -29,12 +32,18 @@ public final class ManualEventPane extends VBox {
     private final Timeline monitor;
     private String videoId;
     private final Map<String, ButtonBase> controls = new LinkedHashMap<>();
+    private final Set<KeyCode> pressed = new HashSet<>();
+    private final Set<KeyCode> handledKeys = new HashSet<>();
+    private Scene shortcutScene;
+    private final javafx.event.EventHandler<KeyEvent> keyPress = this::keyPressed;
+    private final javafx.event.EventHandler<KeyEvent> keyRelease = event -> { pressed.remove(event.getCode()); if (handledKeys.remove(event.getCode())) event.consume(); };
+    private final javafx.beans.value.ChangeListener<Boolean> focusChange = (obs, old, focused) -> { pressed.clear(); handledKeys.clear(); };
 
     public ManualEventPane(Stage stage, String project, Supplier<Position> position, Consumer<JsonObject> review, boolean recording) {
         this.stage = stage; this.project = project; this.position = position; this.review = review; this.recording = recording;
         setId("manual-events"); setSpacing(10); setPadding(new Insets(12)); setMinWidth(0);
         Label title = new Label("Eventos manuales"); title.getStyleClass().add("section-heading");
-        Button add = new Button("+"); add.setId("manual-add-type"); add.getStyleClass().add("icon-button"); add.setTooltip(new Tooltip("Crear boton de evento")); add.setAccessibleText("Crear boton de evento"); add.setOnAction(event -> typeDialog(null));
+        Button add = new Button("+"); add.setId("manual-add-type"); add.getStyleClass().add("icon-button"); add.setTooltip(new Tooltip("Asignar tecla a una zona")); add.setAccessibleText("Asignar tecla a una zona"); add.setOnAction(event -> typeDialog(null));
         Region spacer = new Region(); HBox.setHgrow(spacer, Priority.ALWAYS); HBox header = new HBox(6, title, spacer, add);
         buttons.setId("manual-buttons"); buttons.setMinWidth(0); buttons.prefWrapLengthProperty().bind(widthProperty().subtract(24));
         list.setId("manual-event-list"); list.setMinHeight(100); list.setPrefHeight(210); list.setPlaceholder(new Label("Sin anotaciones manuales")); VBox.setVgrow(list, Priority.ALWAYS);
@@ -60,10 +69,54 @@ public final class ManualEventPane extends VBox {
         MenuItem video = new MenuItem("Video actual"), all = new MenuItem("Proyecto completo"); export.getItems().addAll(video, all);
         video.setOnAction(event -> export(false)); all.setOnAction(event -> export(true));
         message.setId("manual-status"); message.setWrapText(true); message.setMaxWidth(Double.MAX_VALUE); clock.setWrapText(true); clock.getStyleClass().add("timecode");
-        getChildren().addAll(header, clock, buttons, list, new HBox(6, edit, remove), export, message);
+        Label hint = new Label("Una pulsacion marca la entrada; la siguiente, la salida. Suelta la tecla entre marcas."); hint.setWrapText(true);
+        getChildren().addAll(header, hint, clock, buttons, list, new HBox(6, edit, remove), export, message);
         monitor = new Timeline(new KeyFrame(Duration.millis(200), event -> tick())); monitor.setCycleCount(Timeline.INDEFINITE);
         sceneProperty().addListener((obs, old, scene) -> { if (scene == null) monitor.stop(); else { refresh(); monitor.play(); } });
         refresh();
+    }
+    /** Attach to the video page so shortcuts work even while Regiones is selected. */
+    public void bindShortcutsTo(Node page) {
+        page.sceneProperty().addListener((obs, old, scene) -> attachShortcuts(scene));
+        attachShortcuts(page.getScene());
+    }
+    private void attachShortcuts(Scene scene) {
+        if (shortcutScene != null) {
+            shortcutScene.removeEventFilter(KeyEvent.KEY_PRESSED, keyPress);
+            shortcutScene.removeEventFilter(KeyEvent.KEY_RELEASED, keyRelease);
+            stage.focusedProperty().removeListener(focusChange);
+        }
+        pressed.clear(); handledKeys.clear(); shortcutScene = recording ? scene : null;
+        if (shortcutScene != null) {
+            shortcutScene.addEventFilter(KeyEvent.KEY_PRESSED, keyPress);
+            shortcutScene.addEventFilter(KeyEvent.KEY_RELEASED, keyRelease);
+            stage.focusedProperty().addListener(focusChange);
+        }
+    }
+    private void keyPressed(KeyEvent event) {
+        boolean first = pressed.add(event.getCode());
+        if (!recording || !stage.isFocused() || event.isAltDown() || event.isControlDown() || event.isMetaDown() || event.isShiftDown()) return;
+        Node focus = shortcutScene.getFocusOwner();
+        for (Node node = focus; node != null; node = node.getParent()) if (node instanceof TextInputControl || node instanceof ComboBoxBase) return;
+        for (Window window : Window.getWindows()) if (window != stage && window.isShowing() && (window instanceof PopupWindow || window instanceof Stage && ((Stage) window).getOwner() == stage)) return;
+        String key = event.getCode().getName().toUpperCase(Locale.ROOT);
+        if (!key.matches("[A-Z0-9]")) return;
+        attempt(() -> {
+            for (JsonElement value : ManualEventRepository.types(project)) {
+                JsonObject type = value.getAsJsonObject();
+                if (type.has("key") && key.equals(type.get("key").getAsString())) {
+                    event.consume(); handledKeys.add(event.getCode()); if (first) mark(type); return;
+                }
+            }
+        });
+    }
+    private void mark(JsonObject type) {
+        Position captured = position.get();
+        if (captured == null || captured.video == null || !recording || !Double.isFinite(captured.seconds) || captured.seconds < 0) return;
+        String id = ManualEventRepository.mark(captured.video.getId(), type.get("id").getAsString(), captured.seconds, captured.frame, captured.basis);
+        JsonObject saved = ManualEventRepository.events(captured.video.getId()).asList().stream().map(JsonElement::getAsJsonObject).filter(item -> id.equals(item.get("id").getAsString())).findFirst().orElseThrow();
+        message.setText(type.has("zone") ? type.get("zone").getAsString() + (ManualEventRepository.isOpen(saved) ? ": entrada guardada (dentro)" : ": salida guardada (fuera)") : "Anotacion manual guardada");
+        refresh(); list.getSelectionModel().select(saved); list.scrollTo(saved);
     }
     private void tick() {
         Position now = position.get(); String current = now == null || now.video == null ? null : now.video.getId();
@@ -84,16 +137,13 @@ public final class ManualEventPane extends VBox {
                 boolean open = false; for (JsonElement value : events) if (value.getAsJsonObject().get("typeId").getAsString().equals(id) && ManualEventRepository.isOpen(value.getAsJsonObject())) open = true;
                 ButtonBase button = type.get("interval").getAsBoolean() ? new ToggleButton() : new Button();
                 if (button instanceof ToggleButton) ((ToggleButton) button).setSelected(open);
-                button.setText(type.get("name").getAsString() + (open ? " | Finalizar" : "")); button.setId("manual-mark-" + id);
+                button.setText((type.has("key") ? "[" + type.get("key").getAsString() + "] " : "") + type.get("name").getAsString() + (type.has("zone") ? (open ? " | Dentro - marcar salida" : " | Fuera - marcar entrada") : open ? " | Finalizar" : "")); button.setId("manual-mark-" + id);
                 button.getStyleClass().add(open ? "primary" : "outline"); button.setWrapText(true); button.setMinWidth(100); button.setMaxWidth(240);
                 button.setGraphic(new Circle(4, Color.web(type.get("color").getAsString())));
                 button.setTooltip(new Tooltip(type.get("interval").getAsBoolean() ? "Iniciar / finalizar intervalo manual" : "Marcar evento manual puntual"));
                 ContextMenu menu = new ContextMenu(); MenuItem edit = new MenuItem("Editar boton"), delete = new MenuItem("Eliminar boton"); menu.getItems().addAll(edit, delete);
                 edit.setOnAction(event -> typeDialog(type)); delete.setOnAction(event -> attempt(() -> { if (confirm("Eliminar el boton? Las anotaciones guardadas se conservan.")) { ManualEventRepository.deleteType(project, id); refresh(); } }));
-                button.setContextMenu(menu); button.setOnAction(event -> attempt(() -> {
-                    Position captured = position.get(); if (captured == null || captured.video == null || !recording) return;
-                    ManualEventRepository.mark(captured.video.getId(), id, captured.seconds, captured.frame, captured.basis); message.setText("Anotacion manual guardada"); refresh(); list.getSelectionModel().selectLast(); list.scrollTo(list.getItems().size() - 1);
-                })); controls.put(id, button); buttons.getChildren().add(button);
+                button.setContextMenu(menu); button.setOnAction(event -> attempt(() -> mark(type))); controls.put(id, button); buttons.getChildren().add(button);
             }
         }); tickControlsOnly();
     }
@@ -101,14 +151,22 @@ public final class ManualEventPane extends VBox {
     private void typeDialog(JsonObject existing) {
         Dialog<ButtonType> dialog = new Dialog<>(); dialog.initOwner(stage); dialog.setTitle(existing == null ? "Crear boton" : "Editar boton");
         TextField name = new TextField(existing == null ? "" : existing.get("name").getAsString()); name.setId("manual-type-name");
-        ComboBox<String> kind = new ComboBox<>(); kind.getItems().setAll("Puntual", "Intervalo"); kind.getSelectionModel().select(existing != null && existing.get("interval").getAsBoolean() ? 1 : 0); kind.setId("manual-type-kind");
+        ComboBox<String> kind = new ComboBox<>(); kind.getItems().setAll("Puntual", "Intervalo", "Entrada / salida de zona"); kind.getSelectionModel().select(existing == null || existing.has("zone") ? 2 : existing.get("interval").getAsBoolean() ? 1 : 0); kind.setId("manual-type-kind");
+        ComboBox<String> zone = new ComboBox<>(); zone.setEditable(true); zone.setId("manual-type-zone"); zone.setMaxWidth(Double.MAX_VALUE);
+        Position current = position.get(); if (current != null && current.video != null) for (com.phys.dungeonmiceapp.model.VideoRegion region : VideoRepository.findRegions(current.video.getId())) zone.getItems().add(region.getName());
+        zone.getEditor().setPromptText("Selecciona una region o escribe una zona"); zone.getEditor().setText(existing != null && existing.has("zone") ? existing.get("zone").getAsString() : "");
+        ComboBox<String> key = new ComboBox<>(); key.setId("manual-type-key"); key.getItems().add("Sin asignar"); for (char value = 'A'; value <= 'Z'; value++) key.getItems().add(String.valueOf(value)); for (int value = 0; value <= 9; value++) key.getItems().add(Integer.toString(value)); key.setValue(existing != null && existing.has("key") ? existing.get("key").getAsString() : "Sin asignar");
+        VBox zoneFields = new VBox(10, new Label("Zona"), zone, new Label("Tecla"), key); zoneFields.visibleProperty().bind(kind.getSelectionModel().selectedIndexProperty().isEqualTo(2)); zoneFields.managedProperty().bind(zoneFields.visibleProperty());
+        Label nameLabel = new Label("Nombre"); name.visibleProperty().bind(zoneFields.visibleProperty().not()); name.managedProperty().bind(name.visibleProperty()); nameLabel.visibleProperty().bind(name.visibleProperty()); nameLabel.managedProperty().bind(name.visibleProperty());
         ColorPicker color = new ColorPicker(existing == null ? Color.web("#00874b") : Color.web(existing.get("color").getAsString()));
-        Label error = new Label(); error.setWrapText(true); dialog.getDialogPane().setContent(new VBox(10, new Label("Nombre"), name, new Label("Tipo"), kind, new Label("Color"), color, error));
+        Label error = new Label(); error.setWrapText(true); dialog.getDialogPane().setContent(new VBox(10, new Label("Tipo"), kind, nameLabel, name, zoneFields, new Label("Color"), color, error));
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             try {
                 Color value = color.getValue(); String hex = String.format(Locale.ROOT, "#%02x%02x%02x", Math.round(value.getRed() * 255), Math.round(value.getGreen() * 255), Math.round(value.getBlue() * 255));
-                ManualEventRepository.saveType(project, existing == null ? null : existing.get("id").getAsString(), name.getText(), kind.getSelectionModel().getSelectedIndex() == 1, hex);
+                String id = existing == null ? null : existing.get("id").getAsString();
+                if (kind.getSelectionModel().getSelectedIndex() == 2) ManualEventRepository.saveZoneType(project, id, zone.getEditor().getText(), key.getValue(), hex);
+                else ManualEventRepository.saveType(project, id, name.getText(), kind.getSelectionModel().getSelectedIndex() == 1, hex);
             } catch (RuntimeException ex) { error.setText(ex.getMessage()); event.consume(); }
         }); dialog.showAndWait(); refresh();
     }
@@ -139,7 +197,7 @@ public final class ManualEventPane extends VBox {
     }
     private static String describe(JsonObject event) {
         String start = PlaybackPane.format(Duration.seconds(event.get("start").getAsDouble()));
-        return event.get("name").getAsString() + " | " + start + (event.get("interval").getAsBoolean() ? " - " + (event.has("end") ? PlaybackPane.format(Duration.seconds(event.get("end").getAsDouble())) : "En curso") : "") + (event.get("startFrame").getAsInt() > 0 ? " | Frame " + event.get("startFrame").getAsInt() : "");
+        return event.get("name").getAsString() + " | " + (event.has("zone") ? "Entrada " : "") + start + (event.get("interval").getAsBoolean() ? (event.has("zone") ? " - Salida " : " - ") + (event.has("end") ? PlaybackPane.format(Duration.seconds(event.get("end").getAsDouble())) : "Pendiente") : "") + (event.get("startFrame").getAsInt() > 0 ? " | Frame " + event.get("startFrame").getAsInt() : "");
     }
     private boolean confirm(String text) { Alert alert = new Alert(Alert.AlertType.CONFIRMATION, text, ButtonType.OK, ButtonType.CANCEL); alert.initOwner(stage); alert.setHeaderText(null); return alert.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK; }
     private void attempt(Runnable action) { try { action.run(); } catch (RuntimeException ex) { message.setText(ex.getMessage()); } }
